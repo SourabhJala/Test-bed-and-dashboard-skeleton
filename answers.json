@@ -1,0 +1,50 @@
+[
+  {
+    "source": "ast",
+    "algorithm": "DES",
+    "key_size": 56,
+    "location": "testbed/payment/CryptoDemo.java:56",
+    "service": "payment",
+    "confidence": "high"
+  },
+  {
+    "source": "ast",
+    "algorithm": "RSA",
+    "key_size": 1024,
+    "location": "testbed/payment/CryptoDemo.java:80",
+    "service": "payment",
+    "confidence": "high"
+  },
+  {
+    "source": "ast",
+    "algorithm": "MD5",
+    "key_size": null,
+    "location": "testbed/auth/app.py:26",
+    "service": "auth",
+    "confidence": "high"
+  },
+  {
+    "source": "ast",
+    "algorithm": "SHA-1",
+    "key_size": null,
+    "location": "testbed/auth/app.py:38",
+    "service": "auth",
+    "confidence": "high"
+  },
+  {
+    "source": "binary",
+    "algorithm": "MD5",
+    "key_size": null,
+    "location": "testbed/binary/crypto_demo.c:44",
+    "service": "binary-demo",
+    "confidence": "high"
+  },
+  {
+    "source": "binary",
+    "algorithm": "AES",
+    "key_size": 128,
+    "location": "testbed/binary/crypto_demo.c:81",
+    "service": "binary-demo",
+    "confidence": "high"
+  }
+]
