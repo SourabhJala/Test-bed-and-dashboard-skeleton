@@ -1,30 +1,38 @@
-import React, { useState } from 'react';
-import { Bell, Menu, Search, X } from 'lucide-react';
+import React from 'react';
+import { Menu, RefreshCw, Search } from 'lucide-react';
 
 const PAGE_META = {
   overview: {
     title: 'Overview',
-    subtitle: 'Unified cryptographic posture & sample telemetry',
+    subtitle: 'Cryptographic posture, scanner status, and asset distribution',
+  },
+  ast: {
+    title: 'AST Scanner',
+    subtitle: 'Member 1 · Static source-code cryptographic analysis (Rust / Tree-sitter)',
+  },
+  binary: {
+    title: 'Binary Scanner',
+    subtitle: 'Member 2 · ELF symbol & byte-pattern inspection (Rust / goblin)',
+  },
+  tls: {
+    title: 'TLS Intelligence',
+    subtitle: 'Member 3 · Handshake protocol, cipher suite, and KEX analysis (Go / gopacket)',
   },
   findings: {
-    title: 'Cryptographic Findings',
-    subtitle: 'Searchable inventory across AST, Binary, and TLS sources',
-  },
-  analysis: {
-    title: 'Algorithm Analysis',
-    subtitle: 'Cipher strength breakdown, key sizes, and risk posture',
+    title: 'Unified Findings',
+    subtitle: 'Normalized inventory across AST, Binary, and TLS scanners',
   },
   testbed: {
     title: 'Testbed',
-    subtitle: 'Intentionally weak local test targets & ground truth',
+    subtitle: 'Controlled vulnerable targets and expected ground-truth comparison',
   },
-  docs: {
-    title: 'Documentation',
-    subtitle: 'Common JSON schema & Member 3 Go sniffer workflow',
+  reports: {
+    title: 'Reports & Validation',
+    subtitle: 'Ground-truth benchmarking against answers.json and exports',
   },
   settings: {
     title: 'Settings',
-    subtitle: 'Import CBOM JSON files, reset sample data & preferences',
+    subtitle: 'Scanner integrations, JSON/CBOM import, and backend status',
   },
 };
 
@@ -33,9 +41,11 @@ export default function Topbar({
   searchQuery,
   onSearchChange,
   onOpenMobileMenu,
-  alerts,
+  onRefresh,
+  isDemoMode,
+  backendOnline,
+  refreshing,
 }) {
-  const [notifOpen, setNotifOpen] = useState(false);
   const meta = PAGE_META[activePage] || PAGE_META.overview;
 
   return (
@@ -47,7 +57,7 @@ export default function Topbar({
           onClick={onOpenMobileMenu}
           aria-label="Open navigation menu"
         >
-          <Menu size={19} />
+          <Menu size={18} />
         </button>
         <div className="topbar-title-group">
           <h2>{meta.title}</h2>
@@ -57,62 +67,30 @@ export default function Topbar({
 
       <div className="topbar-right">
         <div className="topbar-search">
-          <Search size={15} className="topbar-search-icon" />
+          <Search size={14} className="topbar-search-icon" />
           <input
             type="search"
-            placeholder="Search algorithm, file, service..."
+            placeholder="Search algorithm, path, service..."
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
             aria-label="Search cryptographic findings"
           />
         </div>
 
-        <div className="notif-wrapper">
-          <button
-            type="button"
-            className="icon-btn"
-            onClick={() => setNotifOpen((prev) => !prev)}
-            aria-label="Toggle notifications"
-          >
-            <Bell size={17} />
-            {alerts.length > 0 && <span className="notif-dot" />}
-          </button>
+        <span className={`mode-pill ${isDemoMode ? 'demo' : 'live'}`}>
+          {isDemoMode ? 'DEMO DATA' : backendOnline ? 'LIVE / IMPORTED' : 'IMPORTED'}
+        </span>
 
-          {notifOpen && (
-            <div className="notif-popover" role="dialog" aria-label="Notifications">
-              <h4>
-                <span>Sample Security Alerts ({alerts.length})</span>
-                <button
-                  type="button"
-                  onClick={() => setNotifOpen(false)}
-                  style={{
-                    border: 'none',
-                    background: 'transparent',
-                    cursor: 'pointer',
-                    color: 'var(--text-muted)',
-                  }}
-                  aria-label="Close notifications"
-                >
-                  <X size={15} />
-                </button>
-              </h4>
-              {alerts.map((alert) => (
-                <div className="notif-item" key={alert.id}>
-                  <strong>{alert.title}</strong>
-                  <span>{alert.detail}</span>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-
-        <div className="profile-pill">
-          <div className="profile-avatar">M4</div>
-          <div className="profile-meta">
-            <strong>Member 4</strong>
-            <span>Testbed &amp; UI</span>
-          </div>
-        </div>
+        <button
+          type="button"
+          className="btn btn-sm"
+          onClick={onRefresh}
+          disabled={refreshing}
+          title="Refresh backend status and findings"
+        >
+          <RefreshCw size={14} />
+          <span>{refreshing ? 'Syncing' : 'Refresh'}</span>
+        </button>
       </div>
     </header>
   );

@@ -1,184 +1,144 @@
-# CryptoBOM-Guard — Member 4 Implementation (Testbed & Dashboard Skeleton)
+# CryptoBOM-Guard — Member 4: Testbed, Integration & Cryptographic Intelligence Dashboard
 
-Member 4 provides an independent, intentionally vulnerable cryptographic testbed, a local TLS 1.2/1.3 test server compatible with **Member 3's Go TLS Sniffer**, ground-truth expectations (`answers.json`), and a **React + Vite** Cryptographic Intelligence Dashboard.
+Member 4 is the central **testbed, integration backend, ground-truth validation engine, and Cryptographic Intelligence Dashboard** for **CryptoBOM-Guard**.
 
-> **Module Isolation:** Member 4 is organized independently from Member 3's Go TLS Sniffer (`TLS-Sniffer` branch). Member 3's Go source code has not been modified or combined into this module.
+It integrates the independent scanners developed by Members 1, 2, and 3 **without modifying or duplicating their scanner implementations**:
+
+- **Member 1 — AST Scanner** (`main` branch, Rust / `tree-sitter`): [`ast-scanner`](https://github.com/Ayush-Sonwane/CryptoBOM-Guard/tree/main/ast-scanner)
+- **Member 2 — Binary Scanner** (`main` branch, Rust / `goblin`): [`binary-scanner`](https://github.com/Ayush-Sonwane/CryptoBOM-Guard/tree/main/binary-scanner)
+- **Member 3 — TLS Sniffer** (`TLS-Sniffer` branch, Go / `gopacket`): [`TLS-Sniffer`](https://github.com/Ayush-Sonwane/CryptoBOM-Guard/tree/TLS-Sniffer)
 
 ---
 
-## Folder Structure
+## Architecture
+
+```text
+User → React + Vite Dashboard (8 pages)
+            │  /api/* (Vite proxy or CORS)
+            ▼
+       FastAPI Integration Backend (backend/app/)
+            ├── Adapters:
+            │     ├── AstScannerAdapter    ──► Member 1 `ast-scanner` (Rust)
+            │     ├── BinaryScannerAdapter ──► Member 2 `binary-scanner` (Rust)
+            │     └── TlsSnifferAdapter    ──► Member 3 `tls-sniffer` (Go)
+            ├── Normalization Engine       ──► Unified Finding Schema + Original Evidence
+            ├── Risk Engine                ──► Aligned with Member 3 `policy.yaml`
+            ├── Validation Engine          ──► Strict matching vs. `answers.json` (P/R/F1)
+            ├── Testbed Controller         ──► Safe allowlisted execution (`shell=False`)
+            └── Report & Export Engine     ──► JSON, CSV, CycloneDX 1.6 CBOM, HTML
+```
+
+---
+
+## Repository Structure
 
 ```text
 .
-├── testbed/
-│   ├── payment/
-│   │   ├── CryptoDemo.java        # DES (56-bit) & RSA-1024 Java testbed
-│   │   └── README.md
-│   ├── auth/
-│   │   ├── app.py                 # MD5 & SHA-1 Python auth testbed
-│   │   ├── requirements.txt
-│   │   └── README.md
-│   ├── binary/
-│   │   ├── crypto_demo.c          # OpenSSL EVP_md5 & EVP_aes_128_cbc ELF target
-│   │   └── README.md
-│   └── tls/
-│       ├── start-tls-server.sh    # OpenSSL s_server on port 4433 (TLS 1.2 & 1.3)
-│       └── README.md
-├── dashboard/                     # React + Vite + Recharts + Lucide dashboard
-│   ├── index.html
+├── answers.json                      # Ground-truth manifest for scanner benchmarking
+├── .gitignore                        # Ignores generated private keys, certs, build artifacts
+├── backend/
+│   ├── .env.example
+│   ├── requirements.txt
+│   ├── app/
+│   │   ├── main.py                   # FastAPI entry point & CORS setup
+│   │   ├── config.py                 # Env-driven scanner paths, timeouts, allowed roots
+│   │   ├── models/schemas.py         # Pydantic request/response contracts
+│   │   ├── routes/api.py             # /api/* REST endpoints
+│   │   ├── adapters/
+│   │   │   ├── base.py               # BaseScannerAdapter & honest availability discovery
+│   │   │   ├── ast_adapter.py        # Member 1 Rust AST scanner adapter
+│   │   │   ├── binary_adapter.py     # Member 2 Rust ELF scanner adapter
+│   │   │   └── tls_adapter.py        # Member 3 Go TLS sniffer adapter
+│   │   ├── services/
+│   │   │   ├── normalization.py      # Multi-schema parser (4 supported input formats)
+│   │   │   ├── risk_engine.py        # Policy rules matching Member 3 `policy.yaml`
+│   │   │   ├── validation.py         # Ground-truth P/R/F1 engine vs. answers.json
+│   │   │   ├── storage.py            # Local thread-safe JSON state store
+│   │   │   ├── testbed.py            # Safe allowlisted testbed inspector/runner
+│   │   │   └── reporting.py          # JSON / CSV / CycloneDX 1.6 / HTML exports
+│   │   └── utils/
+│   │       ├── crypto_names.py       # Canonical algorithm aliases & location splitter
+│   │       └── security.py           # Path traversal guard, subprocess wrapper, redaction
+│   └── tests/
+│       └── test_backend.py           # 13 unit & integration tests (unittest / pytest)
+├── dashboard/                        # Dark SOC-grade React + Vite + Recharts UI
+│   ├── .env.example
 │   ├── package.json
-│   ├── vite.config.js
+│   ├── vite.config.js                # Proxies /api to http://127.0.0.1:8000
 │   └── src/
-│       ├── components/
-│       ├── data/
-│       ├── pages/
-│       ├── styles/
-│       ├── App.jsx
-│       └── main.jsx
-├── answers.json                   # Ground-truth planted findings for scanner benchmarking
-└── member4_README.md              # This guide
+│       ├── services/api.js           # Backend REST client
+│       ├── utils/crypto.js           # Client-side normalization, validation & CSV/JSON export
+│       ├── data/sampleFindings.js    # Clearly labeled DEMO DATA snapshot
+│       ├── components/               # Sidebar, Topbar, UnifiedFindingsTable, FindingDetailDrawer
+│       ├── pages/                    # Overview, ScannerPage, TlsPage, TestbedPage, ReportsPage, SettingsPage
+│       ├── styles/theme.css          # Deep navy/charcoal theme with cyan/blue accents
+│       └── App.jsx
+└── testbed/
+    ├── payment/CryptoDemo.java       # DES (56-bit, ECB) & RSA-1024
+    ├── auth/app.py                   # MD5 & SHA-1 password hashing
+    ├── binary/crypto_demo.c          # OpenSSL EVP_md5 & EVP_aes_128_cbc
+    └── tls/start-tls-server.sh       # OpenSSL s_server on port 4433 (TLS 1.2 & 1.3)
 ```
 
 ---
 
-## 1. Project Requirements
+## Verified Scanner Schemas & Compatibility Notes
 
-- **OS:** Ubuntu 22.04 / 24.04 LTS or Windows 11/10 with **WSL2 (Ubuntu)**
-- **Java:** OpenJDK 17+ (`javac`, `java`)
-- **Python:** Python 3.8+ (`python3`)
-- **C / ELF Toolchain:** GCC (`build-essential`), OpenSSL development headers (`libssl-dev`), ELF inspection tools (`binutils`: `nm`, `readelf`, `file`)
-- **TLS Tools:** `openssl` CLI (`s_server`, `s_client`, `req`)
-- **Frontend:** Node.js 18+ / 20+ and `npm`
-- **Member 3 Integration (separate repo/branch):** Go 1.21+ and `libpcap-dev`
+Audited directly from `Ayush-Sonwane/CryptoBOM-Guard`:
 
----
-
-## 2. Dependencies & Installation (Ubuntu / WSL2)
-
-```bash
-sudo apt update
-sudo apt install -y \
-  openjdk-17-jdk \
-  python3 \
-  build-essential \
-  libssl-dev \
-  binutils \
-  openssl \
-  curl
-```
-
-Install Node.js 20 LTS (if not already installed):
-
-```bash
-curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -
-sudo apt install -y nodejs
-node -v && npm -v
-```
+| Member | Branch | Language | Actual CLI | Output Format | Known Compatibility Note |
+| --- | --- | --- | --- | --- | --- |
+| **Member 1 (`ast-scanner`)** | `main` | Rust (`tree-sitter`) | `ast-scanner <folder-or-file>` | Writes `ast_findings.json` with `{file, service, language, line, category, algorithm, mode, padding, key_size, indicator}` | Adapter isolates runs in a temp dir. Also supports `TLS-Sniffer` branch 6-field stdout output. |
+| **Member 2 (`binary-scanner`)** | `main` | Rust (`goblin`) | `binary-scanner <file>` | Writes `binary_findings.json` with `{file, is_elf, findings: [{category, algorithm, indicator, confidence, offset}]}` | **Real gap documented honestly:** Member 2 currently checks `MD5_Init`, `EVP_sha1`, `DES_ecb_encrypt`, `RSA_generate_key_ex`, AES S-box, and RSA OID. `testbed/binary/crypto_demo.c` links OpenSSL `EVP_md5` and `EVP_aes_128_cbc`. |
+| **Member 3 (`tls-sniffer`)** | `TLS-Sniffer` | Go (`gopacket`) | `tls-sniffer -r <pcap> -port 4433 -o tls_findings.json` (or `-i lo`) | Frozen 6-field JSON array: `{source, algorithm, key_size, location, service, confidence}` | Live capture requires root/`CAP_NET_RAW`; offline `-r` pcap replay requires no elevated privileges. TLS 1.3 leaf certs are encrypted. |
 
 ---
 
-## 3. Running the Java Payment Testbed (`testbed/payment/`)
+## Unified Finding Schema
 
-Contains intentionally weak **DES (56-bit, ECB)** and **RSA-1024** implementations using standard `javax.crypto` and `java.security` APIs.
+Every normalized finding preserves original evidence inside `evidence.raw` and exposes:
 
-```bash
-cd testbed/payment
-javac -d . CryptoDemo.java
-java payment.CryptoDemo
+```json
+{
+  "id": "CB-AST-4F19C0A21B",
+  "source": "ast",
+  "algorithm": "DES",
+  "canonical_algorithm": "DES",
+  "key_size": 56,
+  "location": "testbed/payment/CryptoDemo.java:56",
+  "service": "payment",
+  "severity": "critical",
+  "confidence": "high",
+  "description": "DES uses only a 56-bit key and can be brute-forced trivially.",
+  "replacement": "Use AES-256-GCM.",
+  "evidence": { "raw": { } },
+  "scanner": "Member 1 AST Scanner",
+  "timestamp": "2026-12-24T15:30:00+00:00",
+  "origin": "scan"
+}
 ```
 
-Expected highlights:
-- Generates a 56-bit DES key and encrypts/decrypts a sample payment payload.
-- Generates a 1024-bit RSA key pair and encrypts/decrypts a sample session token.
+Valid `source` values: `"ast"`, `"binary"`, `"tls"`.
+Valid `severity` values: `"critical"`, `"high"`, `"medium"`, `"low"`, `"safe"`.
+Valid `confidence` values: `"high"`, `"medium"`, `"low"`.
 
 ---
 
-## 4. Running the Python Authentication Testbed (`testbed/auth/`)
+## Quick Start
 
-Contains intentionally weak **MD5** (`hashlib.md5`) and **SHA-1** (`hashlib.sha1`) password hashing with local testbed credentials only (matching Member 1's Tree-sitter AST query).
-
-```bash
-cd testbed/auth
-python3 app.py
-```
-
-No external PyPI packages are required (documented in `testbed/auth/requirements.txt`).
-
----
-
-## 5. Compiling & Inspecting the C/OpenSSL Binary (`testbed/binary/`)
-
-Demonstrates real OpenSSL `EVP_md5()` and `EVP_aes_128_cbc()` calls compiled into a Linux ELF executable for Member 2's Rust ELF binary scanner.
+### 1. Backend (FastAPI)
 
 ```bash
-cd testbed/binary
-gcc -Wall -Wextra -O2 crypto_demo.c -o crypto_demo -lcrypto
-./crypto_demo
+cd backend
+python3 -m venv .venv
+source .venv/bin/activate        # Windows PowerShell: .\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-Verify ELF format and detectable OpenSSL symbols:
+Interactive OpenAPI documentation is available at `http://127.0.0.1:8000/api/docs`.
 
-```bash
-file crypto_demo
-nm -D crypto_demo | grep -E "EVP_md5|EVP_aes_128_cbc|EVP_Digest|EVP_Encrypt"
-readelf -Ws crypto_demo | grep -E "EVP_md5|EVP_aes"
-```
-
----
-
-## 6. Starting the Local TLS Test Server (`testbed/tls/`)
-
-Generates a self-signed RSA-2048 certificate (`cert.pem`, `key.pem`) if absent and starts `openssl s_server` on port `4433` with TLS 1.2 and TLS 1.3 enabled.
-
-```bash
-cd testbed/tls
-chmod +x start-tls-server.sh
-./start-tls-server.sh
-```
-
-To stop the server:
-- Press `Ctrl+C` in the server terminal, or run:
-  ```bash
-  pkill -f "openssl s_server -accept 4433"
-  ```
-
----
-
-## 7. Testing TLS 1.2 & TLS 1.3 with Member 3's Go TLS Sniffer
-
-Member 3's Go TLS Sniffer (on the `TLS-Sniffer` branch) captures loopback traffic (`-i lo`) on port `4433` and writes `tls_findings.json`.
-
-**Terminal 1 — Start Member 4 TLS Test Server:**
-```bash
-cd testbed/tls
-./start-tls-server.sh
-```
-
-**Terminal 2 — Start Member 3 Go TLS Sniffer (from the `TLS-Sniffer` repo directory):**
-```bash
-go build -o tls-sniffer .
-sudo ./tls-sniffer -i lo -port 4433 -o tls_findings.json
-```
-
-**Terminal 3 — Trigger TLS 1.2 & TLS 1.3 Handshakes:**
-```bash
-# TLS 1.2 handshake
-(printf "GET / HTTP/1.0\r\n\r\n"; sleep 0.5) | openssl s_client -connect localhost:4433 -tls1_2
-
-# TLS 1.3 handshake
-(printf "GET / HTTP/1.0\r\n\r\n"; sleep 0.5) | openssl s_client -connect localhost:4433 -tls1_3
-```
-
-**Stop the Go Sniffer (`Ctrl+C` in Terminal 2)** and inspect `tls_findings.json`:
-```bash
-cat tls_findings.json
-```
-
-You can also upload `tls_findings.json` inside the React dashboard under **Settings -> Load Local CBOM JSON**.
-
----
-
-## 8. Starting the React + Vite Dashboard (`dashboard/`)
+### 2. Frontend (React + Vite)
 
 ```bash
 cd dashboard
@@ -186,44 +146,109 @@ npm install
 npm run dev
 ```
 
-Open the printed local Vite URL (default: `http://localhost:5173`).
+Open `http://localhost:5173`. Requests to `/api/*` are proxied automatically to `http://127.0.0.1:8000`.
+When the backend is offline, the dashboard remains usable in **Standalone Mode** for JSON import, normalization, filtering, validation against `answers.json`, and CSV/JSON/CBOM exports.
 
-To create a production bundle:
+### 3. Configuring External Scanners
+
+Set environment variables before starting the backend (or place compiled binaries in `bin/` or on `PATH`):
 
 ```bash
-npm run build
-npm run preview
+export CRYPTOBOM_AST_BIN=/path/to/CryptoBOM-Guard/ast-scanner/target/release/ast-scanner
+export CRYPTOBOM_BINARY_BIN=/path/to/CryptoBOM-Guard/binary-scanner/target/release/binary-scanner
+export CRYPTOBOM_TLS_BIN=/path/to/CryptoBOM-Guard/tls-sniffer
+```
+
+If an executable is missing, its adapter honestly returns `status: "unavailable"` (HTTP `503`) with exact build instructions—no scan results are fabricated.
+
+---
+
+## Running the Testbed Suite
+
+> **Warning:** Intentionally vulnerable local educational testbed. Do not deploy to production.
+
+### Payment (Java — DES-56 & RSA-1024)
+```bash
+cd testbed/payment
+javac -d . CryptoDemo.java
+java payment.CryptoDemo
+```
+
+### Authentication (Python — MD5 & SHA-1)
+```bash
+cd testbed/auth
+python3 app.py
+```
+
+### Binary (C / OpenSSL — `EVP_md5` & `EVP_aes_128_cbc`)
+```bash
+cd testbed/binary
+gcc -Wall -Wextra -O2 crypto_demo.c -o crypto_demo -lcrypto
+./crypto_demo
+nm -D crypto_demo | grep -E "EVP_md5|EVP_aes_128_cbc"
+```
+
+### TLS Server (OpenSSL — TLS 1.2 & TLS 1.3 on port 4433)
+```bash
+cd testbed/tls
+chmod +x start-tls-server.sh
+./start-tls-server.sh
+# Separate terminal:
+echo | openssl s_client -connect localhost:4433 -tls1_2
+echo | openssl s_client -connect localhost:4433 -tls1_3
 ```
 
 ---
 
-## 9. How `answers.json` Works
+## REST API Reference
 
-`answers.json` at the repository root is the ground-truth manifest for every intentionally planted static/binary cryptographic finding in `testbed/`:
-
-- `testbed/payment/CryptoDemo.java:56` → `DES` (`56`-bit, `ast`, service `payment`)
-- `testbed/payment/CryptoDemo.java:80` → `RSA` (`1024`-bit, `ast`, service `payment`)
-- `testbed/auth/app.py:26` → `MD5` (`null` key size, `ast`, service `auth`)
-- `testbed/auth/app.py:38` → `SHA-1` (`null` key size, `ast`, service `auth`)
-- `testbed/binary/crypto_demo.c:44` → `MD5` (`null` key size, `binary`, service `binary-demo`)
-- `testbed/binary/crypto_demo.c:81` → `AES` (`128`-bit, `binary`, service `binary-demo`)
-
-All records follow the common team schema:
-`source` (`ast` | `binary` | `tls`), `algorithm`, `key_size` (`number` | `null`), `location`, `service` (`string` | `null`), `confidence` (`high` | `medium` | `low`).
+| Method | Endpoint | Purpose |
+| --- | --- | --- |
+| `GET` | `/api/health` | Service health, `answers.json` presence, scanner availability, counts |
+| `GET` | `/api/scanners` | Detailed status, CLI template, schema variant & install hints for Members 1–3 |
+| `POST` | `/api/scans/ast` | Execute Member 1 `ast-scanner` on an allowlisted workspace path |
+| `POST` | `/api/scans/binary` | Execute Member 2 `binary-scanner` on an allowlisted binary file |
+| `POST` | `/api/scans/tls` | Execute Member 3 `tls-sniffer` (`pcap` or bounded `live` capture) |
+| `GET` | `/api/scans` | List persisted scan execution records |
+| `GET` | `/api/findings` | Query normalized findings (`source`, `severity`, `confidence`, `algorithm`, `search`) |
+| `GET` | `/api/findings/{id}` | Retrieve single finding with full raw evidence |
+| `DELETE` | `/api/findings` | Clear stored findings |
+| `GET` | `/api/validation` | Run ground-truth benchmark against `answers.json` |
+| `GET` | `/api/testbed` | List the 4 testbeds, tool readiness, and expected findings |
+| `POST` | `/api/testbed/{target_id}/execute` | Safely run `check`, `compile`, or `run` on an allowlisted target |
+| `GET` | `/api/reports?format=json\|csv\|cbom\|html` | Consolidated report and downloadable exports |
+| `POST` | `/api/import` | Import JSON payload (auto-detects all supported schemas) |
+| `POST` | `/api/import/file` | Multipart JSON file upload (max 10 MB) |
 
 ---
 
-## 10. Expected Output & Troubleshooting
+## Ground-Truth Validation Methodology
 
-### Expected Testbed Outputs
-- **Java:** Prints Base64 ciphertext and decrypted plaintext for both DES and RSA-1024.
-- **Python:** Prints `AUTHENTICATED` / `REJECTED` verification results alongside MD5/SHA-1 hex digest prefixes.
-- **C Binary:** Prints hex digests for OpenSSL MD5 and hex ciphertext + decrypted plaintext for OpenSSL AES-128-CBC.
-- **TLS Server:** Prints `ACCEPT` and serves an OpenSSL status page over HTTPS on port `4433`.
+`backend/app/services/validation.py` compares actual normalized findings against `answers.json`:
 
-### Troubleshooting
-1. **`permission denied` when running `tls-sniffer`:** Use `sudo ./tls-sniffer -i lo -port 4433` or grant capabilities with `sudo setcap cap_net_raw,cap_net_admin=eip ./tls-sniffer`.
-2. **`port 4433 already in use`:** Check existing processes with `ss -tulpn | grep 4433` or stop an old server with `pkill -f "openssl s_server -accept 4433"`.
-3. **`fatal error: openssl/evp.h: No such file or directory`:** Install OpenSSL headers via `sudo apt install -y libssl-dev`.
-4. **Line-ending errors running `start-tls-server.sh` (`\r: command not found`):** Run `sed -i 's/\r$//' testbed/tls/start-tls-server.sh` or `dos2unix testbed/tls/start-tls-server.sh`.
-5. **WSL2 `lo` capture sees no packets:** Ensure both `openssl s_server` and `openssl s_client` run inside the same WSL2 Ubuntu instance as `tls-sniffer` (not across Windows host/WSL boundary).
+1. Deduplicates exact duplicates in actual output and reports them explicitly.
+2. Performs greedy highest-score bipartite matching requiring:
+   - identical `source` (`ast`, `binary`, `tls`)
+   - identical canonical algorithm family (`DES`, `RSA`, `MD5`, `SHA-1`, `AES`, ...)
+   - compatible `key_size` whenever specified by both expected and actual
+   - matching normalized location (exact `file:line`, near-line within 5 lines flagged as uncertain, or same binary target stem when byte offsets are reported).
+3. Computes **Precision**, **Recall**, **F1-score**, and **Detection Rate** over in-scope sources (`ast`, `binary`). TLS findings are tracked separately until TLS ground-truth entries are added to `answers.json`.
+
+---
+
+## Running Backend Unit Tests
+
+```bash
+python -m unittest discover -s backend/tests -v
+```
+
+---
+
+## Known Limitations
+
+- External scanner binaries (Rust `ast-scanner`, Rust `binary-scanner`, Go `tls-sniffer`) must be compiled locally from Members 1–3's repositories and pointed to via `CRYPTOBOM_*_BIN` or `PATH`.
+- `testbed/binary/crypto_demo.c` requires Linux/WSL2 GCC + `libssl-dev` to compile to ELF.
+- `testbed/payment/CryptoDemo.java` requires OpenJDK (`javac`/`java`).
+- `testbed/tls/start-tls-server.sh` requires `openssl` (and bash on Linux/WSL2/Git Bash).
+- Member 2's current `binary-scanner` symbol list does not yet match OpenSSL `EVP_md5` or `EVP_aes_128_cbc`; this gap is reported transparently in the UI and validation engine rather than masked.
+- Live TLS packet capture requires elevated capture permissions on Linux/WSL2.
