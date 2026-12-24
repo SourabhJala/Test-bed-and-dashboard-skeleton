@@ -1,0 +1,32 @@
+# Node / Vite
+node_modules/
+dashboard/node_modules/
+dashboard/dist/
+.env
+.env.local
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+backend/data/
+
+# Testbed build artifacts & generated certs/keys (never commit private keys)
+testbed/payment/payment/
+*.class
+testbed/binary/crypto_demo
+testbed/tls/*.pem
+testbed/tls/*.key
+*.pcap
+
+# Scanner outputs
+ast_findings.json
+binary_findings.json
+tls_findings.json
+scored.json
+cbom.json
+
+# OS
+.DS_Store
+Thumbs.db

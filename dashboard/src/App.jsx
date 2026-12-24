@@ -1,93 +1,139 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Sidebar from './components/Sidebar';
 import Topbar from './components/Topbar';
-import HeroSection from './components/HeroSection';
-import StatsGrid from './components/StatsGrid';
-import AnalyticsCharts from './components/AnalyticsCharts';
-import FindingsTable from './components/FindingsTable';
-import RecentActivity from './components/RecentActivity';
 import FindingDetailDrawer from './components/FindingDetailDrawer';
-import AlgorithmAnalysisPage from './pages/AlgorithmAnalysisPage';
+import UnifiedFindingsTable from './components/UnifiedFindingsTable';
+import OverviewPage from './pages/OverviewPage';
+import ScannerPage from './pages/ScannerPage';
+import TlsPage from './pages/TlsPage';
 import TestbedPage from './pages/TestbedPage';
-import DocumentationPage from './pages/DocumentationPage';
+import ReportsPage from './pages/ReportsPage';
 import SettingsPage from './pages/SettingsPage';
+import { api } from './services/api';
+import { SAMPLE_FINDINGS } from './data/sampleFindings';
 import {
-  RECENT_ACTIVITY,
-  SAMPLE_FINDINGS,
-  extractTlsInfo,
-  isWeakFinding,
-} from './data/sampleFindings';
+  FALLBACK_TESTBED_TARGETS,
+  SCANNER_META,
+  normalizeClientPayload,
+} from './utils/crypto';
+
+const INITIAL_DEMO_FINDINGS = normalizeClientPayload(SAMPLE_FINDINGS, 'demo').findings;
 
 export default function App() {
   const [activePage, setActivePage] = useState('overview');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-
-  const [findings, setFindings] = useState(SAMPLE_FINDINGS);
-  const [isSampleMode, setIsSampleMode] = useState(true);
-  const [dataSourceLabel, setDataSourceLabel] = useState('Sample Telemetry · Ready for Integration');
-  const [lastUpdated, setLastUpdated] = useState('Sample Snapshot (Static UI)');
-
   const [searchQuery, setSearchQuery] = useState('');
-  const [sourceFilter, setSourceFilter] = useState('all');
-  const [confidenceFilter, setConfidenceFilter] = useState('all');
-  const [weakOnly, setWeakOnly] = useState(false);
   const [selectedFinding, setSelectedFinding] = useState(null);
 
-  const weakCount = useMemo(
-    () => findings.filter(isWeakFinding).length,
-    [findings]
+  const [backendOnline, setBackendOnline] = useState(false);
+  const [backendHealth, setBackendHealth] = useState(null);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const [scanners, setScanners] = useState(
+    SCANNER_META.map((m) => ({
+      ...m,
+      available: false,
+      executable: null,
+      status_reason: 'Checking backend availability...',
+    }))
   );
+  const [scans, setScans] = useState([]);
+  const [realFindings, setRealFindings] = useState([]);
+  const [isDemoMode, setIsDemoMode] = useState(true);
+  const [localImported, setLocalImported] = useState([]);
+  const [validationData, setValidationData] = useState(null);
+  const [testbedTargets, setTestbedTargets] = useState(FALLBACK_TESTBED_TARGETS);
 
-  const filteredFindings = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
+  const syncWithBackend = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      const health = await api.health();
+      setBackendOnline(true);
+      setBackendHealth(health);
 
-    return findings.filter((item) => {
-      if (sourceFilter !== 'all' && item.source !== sourceFilter) return false;
-      if (confidenceFilter !== 'all' && item.confidence !== confidenceFilter) return false;
-      if (weakOnly && !isWeakFinding(item)) return false;
+      const [scannersRes, scansRes, findingsRes, valRes, testbedRes] = await Promise.all([
+        api.scanners(),
+        api.scans(),
+        api.findings(),
+        api.validation(),
+        api.testbed(),
+      ]);
 
-      if (!q) return true;
+      setScanners(scannersRes.scanners || []);
+      setScans(scansRes.scans || []);
+      setRealFindings(findingsRes.findings || []);
+      setValidationData(valRes || null);
+      setTestbedTargets(testbedRes.targets || FALLBACK_TESTBED_TARGETS);
 
-      const { tlsVersion, cipherSuite } = extractTlsInfo(item);
-      const searchable = [
-        item.algorithm,
-        item.source,
-        item.location,
-        item.service,
-        item.confidence,
-        item.key_size !== null ? String(item.key_size) : '',
-        tlsVersion,
-        cipherSuite,
-      ]
-        .filter(Boolean)
-        .join(' ')
-        .toLowerCase();
+      if ((findingsRes.findings || []).length > 0) {
+        setIsDemoMode(false);
+      }
+    } catch {
+      setBackendOnline(false);
+      setBackendHealth(null);
+      setValidationData(null);
+      setScanners(
+        SCANNER_META.map((m) => ({
+          ...m,
+          available: false,
+          executable: null,
+          status_reason: 'Backend API offline. Start FastAPI server to inspect executables and run scans.',
+        }))
+      );
+    } finally {
+      setRefreshing(false);
+    }
+  }, []);
 
-      return searchable.includes(q);
-    });
-  }, [findings, searchQuery, sourceFilter, confidenceFilter, weakOnly]);
+  useEffect(() => {
+    syncWithBackend();
+  }, [syncWithBackend]);
 
-  const handleResetFilters = () => {
-    setSearchQuery('');
-    setSourceFilter('all');
-    setConfidenceFilter('all');
-    setWeakOnly(false);
+  const activeFindings = useMemo(() => {
+    if (isDemoMode) return INITIAL_DEMO_FINDINGS;
+    return backendOnline ? realFindings : localImported;
+  }, [isDemoMode, backendOnline, realFindings, localImported]);
+
+  const counts = useMemo(() => {
+    let ast = 0;
+    let binary = 0;
+    let tls = 0;
+    let critical = 0;
+    for (const f of activeFindings) {
+      if (f.source === 'ast') ast += 1;
+      if (f.source === 'binary') binary += 1;
+      if (f.source === 'tls') tls += 1;
+      if (f.severity === 'critical') critical += 1;
+    }
+    return { total: activeFindings.length, ast, binary, tls, critical };
+  }, [activeFindings]);
+
+  const getScannerMeta = (id) =>
+    scanners.find((s) => s.id === id) ||
+    SCANNER_META.find((s) => s.id === id) || {
+      id,
+      name: id.toUpperCase(),
+      available: false,
+      install_hint: '',
+    };
+
+  const handleImported = async (clientFindings, _sourceName, viaBackend, replaceExisting) => {
+    setIsDemoMode(false);
+    if (viaBackend) {
+      await syncWithBackend();
+    } else if (clientFindings) {
+      setLocalImported((prev) => (replaceExisting ? clientFindings : [...prev, ...clientFindings]));
+    }
   };
 
-  const handleImportFindings = (imported, sourceName) => {
-    setFindings(imported);
-    setIsSampleMode(false);
-    setDataSourceLabel(`Loaded: ${sourceName}`);
-    setLastUpdated(new Date().toLocaleTimeString());
-    handleResetFilters();
-  };
-
-  const handleResetSample = () => {
-    setFindings(SAMPLE_FINDINGS);
-    setIsSampleMode(true);
-    setDataSourceLabel('Sample Telemetry · Ready for Integration');
-    setLastUpdated('Sample Snapshot (Static UI)');
-    handleResetFilters();
+  const handleClearRealFindings = async () => {
+    try {
+      await api.clearFindings();
+      await syncWithBackend();
+      setLocalImported([]);
+    } catch {
+      // handled silently; refresh reflects actual state
+    }
   };
 
   return (
@@ -95,8 +141,9 @@ export default function App() {
       <Sidebar
         activePage={activePage}
         onSelectPage={setActivePage}
-        totalFindings={findings.length}
-        weakFindings={weakCount}
+        counts={counts}
+        backendOnline={backendOnline}
+        isDemoMode={isDemoMode}
         isOpen={mobileMenuOpen}
         onClose={() => setMobileMenuOpen(false)}
       />
@@ -112,65 +159,96 @@ export default function App() {
             }
           }}
           onOpenMobileMenu={() => setMobileMenuOpen(true)}
-          alerts={RECENT_ACTIVITY.slice(0, 3)}
+          onRefresh={syncWithBackend}
+          isDemoMode={isDemoMode}
+          backendOnline={backendOnline}
+          refreshing={refreshing}
         />
 
         <main className="content-body">
           {activePage === 'overview' && (
-            <>
-              <HeroSection
-                dataSourceLabel={dataSourceLabel}
-                isSampleMode={isSampleMode}
-                lastUpdated={lastUpdated}
-              />
-              <StatsGrid findings={filteredFindings} weakCount={filteredFindings.filter(isWeakFinding).length} />
-              <AnalyticsCharts findings={filteredFindings} />
-              <FindingsTable
-                findings={filteredFindings}
-                sourceFilter={sourceFilter}
-                onSourceFilterChange={setSourceFilter}
-                confidenceFilter={confidenceFilter}
-                onConfidenceFilterChange={setConfidenceFilter}
-                weakOnly={weakOnly}
-                onWeakOnlyToggle={() => setWeakOnly((prev) => !prev)}
-                onResetFilters={handleResetFilters}
-                onInspectFinding={setSelectedFinding}
-              />
-              <RecentActivity events={RECENT_ACTIVITY} />
-            </>
+            <OverviewPage
+              findings={activeFindings}
+              scanners={scanners}
+              scans={scans}
+              isDemoMode={isDemoMode}
+              backendOnline={backendOnline}
+              searchQuery={searchQuery}
+              onSearchChange={setSearchQuery}
+              onInspect={setSelectedFinding}
+              onNavigate={setActivePage}
+            />
+          )}
+
+          {activePage === 'ast' && (
+            <ScannerPage
+              scannerId="ast"
+              scannerMeta={getScannerMeta('ast')}
+              findings={activeFindings.filter((f) => f.source === 'ast')}
+              backendOnline={backendOnline}
+              onInspect={setSelectedFinding}
+              onScanCompleted={syncWithBackend}
+            />
+          )}
+
+          {activePage === 'binary' && (
+            <ScannerPage
+              scannerId="binary"
+              scannerMeta={getScannerMeta('binary')}
+              findings={activeFindings.filter((f) => f.source === 'binary')}
+              backendOnline={backendOnline}
+              onInspect={setSelectedFinding}
+              onScanCompleted={syncWithBackend}
+            />
+          )}
+
+          {activePage === 'tls' && (
+            <TlsPage
+              scannerMeta={getScannerMeta('tls')}
+              findings={activeFindings.filter((f) => f.source === 'tls')}
+              backendOnline={backendOnline}
+              onInspect={setSelectedFinding}
+              onScanCompleted={syncWithBackend}
+            />
           )}
 
           {activePage === 'findings' && (
-            <FindingsTable
-              findings={filteredFindings}
-              sourceFilter={sourceFilter}
-              onSourceFilterChange={setSourceFilter}
-              confidenceFilter={confidenceFilter}
-              onConfidenceFilterChange={setConfidenceFilter}
-              weakOnly={weakOnly}
-              onWeakOnlyToggle={() => setWeakOnly((prev) => !prev)}
-              onResetFilters={handleResetFilters}
-              onInspectFinding={setSelectedFinding}
+            <UnifiedFindingsTable
+              findings={activeFindings}
+              onInspect={setSelectedFinding}
+              searchQuery={searchQuery}
+              onSearchChange={setSearchQuery}
             />
           )}
 
-          {activePage === 'analysis' && (
-            <AlgorithmAnalysisPage
-              findings={filteredFindings}
-              onInspectFinding={setSelectedFinding}
+          {activePage === 'testbed' && (
+            <TestbedPage
+              targets={testbedTargets}
+              findings={activeFindings}
+              backendOnline={backendOnline}
+              onRefresh={syncWithBackend}
             />
           )}
 
-          {activePage === 'testbed' && <TestbedPage />}
-
-          {activePage === 'docs' && <DocumentationPage />}
+          {activePage === 'reports' && (
+            <ReportsPage
+              findings={activeFindings}
+              validationData={isDemoMode ? null : backendOnline ? validationData : null}
+              backendOnline={backendOnline}
+              isDemoMode={isDemoMode}
+            />
+          )}
 
           {activePage === 'settings' && (
             <SettingsPage
-              isSampleMode={isSampleMode}
-              findingsCount={findings.length}
-              onImportFindings={handleImportFindings}
-              onResetSample={handleResetSample}
+              backendHealth={backendHealth}
+              backendOnline={backendOnline}
+              scanners={scanners}
+              isDemoMode={isDemoMode}
+              findingsCount={activeFindings.length}
+              onImported={handleImported}
+              onResetDemo={() => setIsDemoMode(true)}
+              onClearRealFindings={handleClearRealFindings}
             />
           )}
         </main>
