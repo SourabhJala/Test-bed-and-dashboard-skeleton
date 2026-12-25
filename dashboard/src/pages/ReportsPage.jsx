@@ -120,7 +120,8 @@ export default function ReportsPage({
       <section className="card">
         <div className="card-header">
           <div>
-            <h3 className="card-title">Ground-Truth Benchmark (<code>answers.json</code>)</h3>
+            <span className="eyebrow accent">01 / BENCHMARK ENGINE</span>
+            <h3 className="card-title" style={{ marginTop: 4 }}>Ground-Truth Benchmark (<code>answers.json</code>)</h3>
             <p className="card-subtitle">
               Strict matching by source, canonical algorithm family, normalized location, and key size.
             </p>

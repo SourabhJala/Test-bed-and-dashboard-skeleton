@@ -1,5 +1,4 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import Sidebar from './components/Sidebar';
 import Topbar from './components/Topbar';
 import FindingDetailDrawer from './components/FindingDetailDrawer';
 import UnifiedFindingsTable from './components/UnifiedFindingsTable';
@@ -19,9 +18,53 @@ import {
 
 const INITIAL_DEMO_FINDINGS = normalizeClientPayload(SAMPLE_FINDINGS, 'demo').findings;
 
+const PAGE_HEADERS = {
+  ast: {
+    eyebrow: '01 / STATIC SOURCE ANALYSIS',
+    title: 'AST Scanner',
+    accent: 'Console',
+    subtitle: 'Member 1 · Tree-sitter cryptographic API & key-size detection across source trees.',
+  },
+  binary: {
+    eyebrow: '02 / ELF INSPECTION',
+    title: 'Binary Scanner',
+    accent: 'Console',
+    subtitle: 'Member 2 · Compiled ELF symbol and byte-pattern analysis powered by Rust / goblin.',
+  },
+  tls: {
+    eyebrow: '03 / WIRE INTELLIGENCE',
+    title: 'TLS Handshake',
+    accent: 'Analyzer',
+    subtitle: 'Member 3 · Protocol versions, cipher suites, key-exchange groups, and certificates.',
+  },
+  findings: {
+    eyebrow: '04 / UNIFIED CATALOG',
+    title: 'Cryptographic',
+    accent: 'Findings',
+    subtitle: 'Filter, sort, and inspect normalized findings across AST, Binary, and TLS scanners.',
+  },
+  testbed: {
+    eyebrow: '05 / BENCHMARK TARGETS',
+    title: 'Vulnerable',
+    accent: 'Testbed',
+    subtitle: 'Controlled local educational targets compared directly against answers.json.',
+  },
+  reports: {
+    eyebrow: '06 / GROUND TRUTH & EXPORTS',
+    title: 'Reports &',
+    accent: 'Validation',
+    subtitle: 'Strict P/R/F1 benchmarking, algorithm inventory, and CycloneDX 1.6 CBOM exports.',
+  },
+  settings: {
+    eyebrow: '07 / SYSTEM INTEGRATION',
+    title: 'Platform',
+    accent: 'Settings',
+    subtitle: 'Import scanner JSON/CBOM payloads and monitor FastAPI backend connectivity.',
+  },
+};
+
 export default function App() {
   const [activePage, setActivePage] = useState('overview');
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedFinding, setSelectedFinding] = useState(null);
 
@@ -136,36 +179,47 @@ export default function App() {
     }
   };
 
+  const pageHeader = PAGE_HEADERS[activePage];
+
   return (
     <div className="app-shell">
-      <Sidebar
+      <Topbar
         activePage={activePage}
         onSelectPage={setActivePage}
         counts={counts}
-        backendOnline={backendOnline}
+        scanners={scanners}
+        searchQuery={searchQuery}
+        onSearchChange={(value) => {
+          setSearchQuery(value);
+          if (activePage !== 'overview' && activePage !== 'findings' && value.trim()) {
+            setActivePage('findings');
+          }
+        }}
+        onRefresh={syncWithBackend}
         isDemoMode={isDemoMode}
-        isOpen={mobileMenuOpen}
-        onClose={() => setMobileMenuOpen(false)}
+        backendOnline={backendOnline}
+        refreshing={refreshing}
       />
 
       <div className="main-area">
-        <Topbar
-          activePage={activePage}
-          searchQuery={searchQuery}
-          onSearchChange={(value) => {
-            setSearchQuery(value);
-            if (activePage !== 'overview' && activePage !== 'findings' && value.trim()) {
-              setActivePage('findings');
-            }
-          }}
-          onOpenMobileMenu={() => setMobileMenuOpen(true)}
-          onRefresh={syncWithBackend}
-          isDemoMode={isDemoMode}
-          backendOnline={backendOnline}
-          refreshing={refreshing}
-        />
-
         <main className="content-body">
+          {pageHeader && (
+            <div className="page-header-band">
+              <div>
+                <div className="eyebrow accent">{pageHeader.eyebrow}</div>
+                <h1>
+                  {pageHeader.title} <span className="text-mint">{pageHeader.accent}</span>
+                </h1>
+                <p>{pageHeader.subtitle}</p>
+              </div>
+              <div className="toolbar">
+                <span className="mode-pill">
+                  {counts.total} ACTIVE FINDING{counts.total === 1 ? '' : 'S'}
+                </span>
+              </div>
+            </div>
+          )}
+
           {activePage === 'overview' && (
             <OverviewPage
               findings={activeFindings}
@@ -253,6 +307,20 @@ export default function App() {
           )}
         </main>
       </div>
+
+      <footer className="ze-footer">
+        <div className="ze-footer-inner">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <span className="ze-wordmark" style={{ fontSize: '0.88rem' }}>
+              CryptoB<span className="ze-ring" style={{ width: 11, height: 11, borderWidth: 2.4 }} />M-Guard
+            </span>
+            <span>· Member 4 Integration, Validation &amp; Cryptographic Intelligence</span>
+          </div>
+          <div className="mono" style={{ fontSize: '0.7rem' }}>
+            {backendOnline ? 'API CONNECTED · FASTAPI v2.0.0' : 'STANDALONE MODE · CLIENT ENGINE ACTIVE'}
+          </div>
+        </div>
+      </footer>
 
       <FindingDetailDrawer
         finding={selectedFinding}

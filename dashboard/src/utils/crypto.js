@@ -158,9 +158,9 @@ export const SEVERITY_ORDER = ['critical', 'high', 'medium', 'low', 'safe'];
 export const SEVERITY_COLORS = {
   critical: '#f87171',
   high: '#fb923c',
-  medium: '#facc15',
+  medium: '#fbbf24',
   low: '#38bdf8',
-  safe: '#34d399',
+  safe: '#1fd89a',
 };
 
 export function normalizeLocation(loc) {

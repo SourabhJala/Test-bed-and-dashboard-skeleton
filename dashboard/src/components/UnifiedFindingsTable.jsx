@@ -27,6 +27,12 @@ export default function UnifiedFindingsTable({
     return Array.from(set).sort();
   }, [findings]);
 
+  const sourceCounts = useMemo(() => {
+    const c = { all: findings.length, ast: 0, binary: 0, tls: 0 };
+    for (const f of findings) c[f.source] = (c[f.source] || 0) + 1;
+    return c;
+  }, [findings]);
+
   const filtered = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const list = findings.filter((f) => {
@@ -84,9 +90,10 @@ export default function UnifiedFindingsTable({
     <section className="card">
       <div className="card-header">
         <div>
-          <h3 className="card-title">{title}</h3>
+          <span className="eyebrow accent">CATALOG</span>
+          <h3 className="card-title" style={{ marginTop: 4 }}>{title}</h3>
           <p className="card-subtitle">
-            {subtitle} Showing {filtered.length} of {findings.length}.
+            {subtitle} Showing <span className="mono">{filtered.length}</span> of <span className="mono">{findings.length}</span>.
           </p>
         </div>
         <div className="toolbar">
@@ -115,39 +122,54 @@ export default function UnifiedFindingsTable({
         </div>
       </div>
 
-      <div className="toolbar" style={{ marginBottom: 12 }}>
-        {showSourceFilter && (
-          <select className="select" value={sourceFilter} onChange={(e) => setSourceFilter(e.target.value)} aria-label="Filter by scanner">
-            <option value="all">All Scanners</option>
-            <option value="ast">AST (Member 1)</option>
-            <option value="binary">Binary (Member 2)</option>
-            <option value="tls">TLS (Member 3)</option>
+      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginBottom: 14 }}>
+        {showSourceFilter ? (
+          <div className="chip-row" role="group" aria-label="Filter by scanner">
+            {[
+              { id: 'all', label: 'All' },
+              { id: 'ast', label: 'AST' },
+              { id: 'binary', label: 'Binary' },
+              { id: 'tls', label: 'TLS' },
+            ].map((chip) => (
+              <button
+                key={chip.id}
+                type="button"
+                className={`filter-chip ${sourceFilter === chip.id ? 'active' : ''}`}
+                onClick={() => setSourceFilter(chip.id)}
+              >
+                <span>{chip.label}</span>
+                <span style={{ opacity: 0.72 }}>{sourceCounts[chip.id] || 0}</span>
+              </button>
+            ))}
+          </div>
+        ) : <div />}
+
+        <div className="toolbar">
+          <select className="select" value={severityFilter} onChange={(e) => setSeverityFilter(e.target.value)} aria-label="Filter by severity">
+            <option value="all">All Severities</option>
+            <option value="critical">Critical</option>
+            <option value="high">High</option>
+            <option value="medium">Medium</option>
+            <option value="low">Low</option>
+            <option value="safe">Safe</option>
           </select>
-        )}
-        <select className="select" value={severityFilter} onChange={(e) => setSeverityFilter(e.target.value)} aria-label="Filter by severity">
-          <option value="all">All Severities</option>
-          <option value="critical">Critical</option>
-          <option value="high">High</option>
-          <option value="medium">Medium</option>
-          <option value="low">Low</option>
-          <option value="safe">Safe</option>
-        </select>
-        <select className="select" value={confidenceFilter} onChange={(e) => setConfidenceFilter(e.target.value)} aria-label="Filter by confidence">
-          <option value="all">All Confidence</option>
-          <option value="high">High</option>
-          <option value="medium">Medium</option>
-          <option value="low">Low</option>
-        </select>
-        <select className="select" value={algorithmFilter} onChange={(e) => setAlgorithmFilter(e.target.value)} aria-label="Filter by algorithm">
-          <option value="all">All Algorithms</option>
-          {algorithmOptions.map((alg) => (
-            <option key={alg} value={alg}>{alg}</option>
-          ))}
-        </select>
-        <button type="button" className="btn btn-sm" onClick={resetFilters}>
-          <RotateCcw size={13} />
-          <span>Reset</span>
-        </button>
+          <select className="select" value={confidenceFilter} onChange={(e) => setConfidenceFilter(e.target.value)} aria-label="Filter by confidence">
+            <option value="all">All Confidence</option>
+            <option value="high">High</option>
+            <option value="medium">Medium</option>
+            <option value="low">Low</option>
+          </select>
+          <select className="select" value={algorithmFilter} onChange={(e) => setAlgorithmFilter(e.target.value)} aria-label="Filter by algorithm">
+            <option value="all">All Algorithms</option>
+            {algorithmOptions.map((alg) => (
+              <option key={alg} value={alg}>{alg}</option>
+            ))}
+          </select>
+          <button type="button" className="btn btn-sm" onClick={resetFilters}>
+            <RotateCcw size={13} />
+            <span>Reset</span>
+          </button>
+        </div>
       </div>
 
       <div className="table-wrap">
