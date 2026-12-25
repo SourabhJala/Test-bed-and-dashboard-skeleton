@@ -13,7 +13,8 @@ export default function FindingDetailDrawer({ finding, onClose }) {
       <div className="drawer-panel" onClick={(e) => e.stopPropagation()}>
         <div className="drawer-header">
           <div>
-            <h3>Finding Details</h3>
+            <span className="eyebrow accent">FINDING RECORD</span>
+            <h3 style={{ marginTop: 2 }}>Inspection Details</h3>
             <span className="mono muted text-sm">{finding.id}</span>
           </div>
           <button type="button" className="btn btn-sm" onClick={onClose} aria-label="Close details">
